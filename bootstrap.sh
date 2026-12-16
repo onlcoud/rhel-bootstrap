@@ -58,6 +58,10 @@ done < "$config"
 [ -f /etc/redhat-release ] || die "Not RHEL"
 grep -q '^Red Hat Enterprise Linux' /etc/redhat-release || die "Not RHEL"
 major=$(sed -n 's/.*release \([0-9][0-9]*\).*/\1/p' /etc/redhat-release)
+fqdn=$(hostname -f) || die "Cannot determine FQDN"
+[[ "$fqdn" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$ ]] || die "Valid FQDN required"
+getent hosts "$fqdn" >/dev/null || die "FQDN does not resolve"
+printf 'Host identity: %s\n' "$fqdn"
 case "$major" in
  8|9|10) pm=dnf ;;
  6|7) [ "$legacy" = 1 ] || die "Legacy mode required"; pm=yum ;;
@@ -101,7 +105,7 @@ case "$provider" in
   current=$(subscription-manager config --list | sed -n 's/^[[:space:]]*hostname[[:space:]]*=[[:space:]]*//p' | head -n 1)
   [ "$current" = subscription.rhsm.redhat.com ] || die "RHSM endpoint is not Red Hat; migration must be manual"
   if ! subscription-manager identity >/dev/null 2>&1; then
-   subscription-manager register --org="$org" --activationkey="$activation_key"
+   subscription-manager register --name="$fqdn" --org="$org" --activationkey="$activation_key"
   fi
   subscription-manager refresh
   subscription-manager repos --list-enabled
@@ -118,6 +122,7 @@ case "$provider" in
   command -v sha256sum >/dev/null || die "Missing sha256sum"
   getent hosts "$manager" >/dev/null || die "DNS failed"
   if [ -n "$managed_minion_id" ]; then
+   [ "$managed_minion_id" = "$fqdn" ] || die "Configured minion ID must match FQDN"
    [ -r /etc/salt/minion_id ] && [ "$(cat /etc/salt/minion_id)" = "$managed_minion_id" ] || die "Minion identity mismatch"
    command -v salt-call >/dev/null || die "Missing salt-call"
    # Existing clients are managed centrally; do not change registration or patch locally.
@@ -138,6 +143,7 @@ case "$provider" in
    die "Existing RHSM registration; review entitlement and migration manually"
   fi
   bash "$tmp/bootstrap.sh"
+  [ -r /etc/salt/minion_id ] && [ "$(cat /etc/salt/minion_id)" = "$fqdn" ] || die "Manager bootstrap did not establish expected classic Salt FQDN; verify centrally"
   [ "$backport" = 0 ] || echo "Schedule vendor errata through SUSE Manager"
   exit 0 ;;
  satellite)
@@ -165,7 +171,7 @@ else
  trap 'rm -rf "$tmp"' EXIT
  curl --fail --silent --show-error --connect-timeout 15 --max-time 120 --cacert "$ca_file" "https://$satellite/pub/katello-ca-consumer-latest.noarch.rpm" -o "$tmp/consumer.rpm"
  rpm -Uvh "$tmp/consumer.rpm"
- subscription-manager register --org="$org" --activationkey="$activation_key"
+ subscription-manager register --name="$fqdn" --org="$org" --activationkey="$activation_key"
 fi
 subscription-manager identity
 subscription-manager repos --list-enabled
