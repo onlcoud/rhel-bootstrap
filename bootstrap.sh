@@ -7,6 +7,12 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 die() { printf '%s\n' "$*" >&2; exit 1; }
 insights=0
+cdn=0
+features=0
+expected_repos=
+proxy=
+registration_script=
+registration_sha256=
 legacy=0
 backport=0
 dry=0
@@ -14,11 +20,13 @@ config=
 while [ "$#" -gt 0 ]; do
  case "$1" in
  --config) [ "$#" -ge 2 ] || die "Missing config"; config=$2; shift ;;
+ --cdn) cdn=1 ;;
+ --enterprise) features=1; insights=1 ;;
  --insights) insights=1 ;;
  --legacy) legacy=1 ;;
  --backport) backport=1 ;;
  --dry-run) dry=1 ;;
- --help) echo "bash bootstrap.sh --config FILE [--legacy] [--backport] [--insights] [--dry-run]"; exit 0 ;;
+ --help) echo "bash bootstrap.sh --config FILE [--legacy] [--backport] [--insights] [--cdn] [--enterprise] [--dry-run]"; exit 0 ;;
  *) die "Unknown option: $1" ;;
  esac
  shift
@@ -30,6 +38,10 @@ manager= bootstrap_sha256= bootstrap_path= managed_minion_id=
 satellite= org= activation_key= ca_file=
 while IFS='=' read -r key value || [ -n "$key" ]; do
  case "$key" in
+ expected_repos) expected_repos=$value ;;
+ proxy) proxy=$value ;;
+ registration_script) registration_script=$value ;;
+ registration_sha256) registration_sha256=$value ;;
  provider) provider=$value ;;
  manager) manager=$value ;;
  bootstrap_sha256) bootstrap_sha256=$value ;;
@@ -60,7 +72,44 @@ enable_insights() {
  insights-client --register
  insights-client --status
 }
+[ -z "$proxy" ] || { export https_proxy="$proxy"; export HTTPS_PROXY="$proxy"; }
+validate_repos() {
+ "$pm" repolist
+ for repo_id in $expected_repos; do
+  [[ "$repo_id" =~ ^[a-zA-Z0-9._:-]+$ ]] || die "Invalid repository ID"
+  "$pm" -q --disablerepo='*' --enablerepo="$repo_id" repolist enabled | grep -F "$repo_id" >/dev/null || die "Repository unavailable: $repo_id"
+ done
+}
+enterprise_features() {
+ [ "$features" = 1 ] || return 0
+ "$pm" -y install openscap-scanner scap-security-guide
+ if [ "$major" -ge 8 ]; then "$pm" -y install rhel-system-roles; fi
+ if [ -r /proc/sys/crypto/fips_enabled ]; then
+  printf 'FIPS mode: '; cat /proc/sys/crypto/fips_enabled
+ fi
+ echo "Compliance policy, remote execution and live patching require administrator configuration"
+}
+if [ "$cdn" = 1 ]; then provider=cdn; fi
 case "$provider" in
+ cdn)
+  [ -n "$org" ] && [ -n "$activation_key" ] || die "CDN organization and activation key required"
+  command -v subscription-manager >/dev/null || die "Missing subscription-manager"
+  getent hosts subscription.rhsm.redhat.com >/dev/null || die "RHSM DNS failed"
+  getent hosts cdn.redhat.com >/dev/null || die "CDN DNS failed"
+  [ ! -e /etc/salt/minion_id ] && [ ! -d /etc/venv-salt-minion ] && [ ! -e /etc/sysconfig/rhn/systemid ] || die "Existing management identity; migration must be manual"
+  [ "$dry" = 0 ] || exit 0
+  current=$(subscription-manager config --list | sed -n 's/^[[:space:]]*hostname[[:space:]]*=[[:space:]]*//p' | head -n 1)
+  [ "$current" = subscription.rhsm.redhat.com ] || die "RHSM endpoint is not Red Hat; migration must be manual"
+  if ! subscription-manager identity >/dev/null 2>&1; then
+   subscription-manager register --org="$org" --activationkey="$activation_key"
+  fi
+  subscription-manager refresh
+  subscription-manager repos --list-enabled
+  validate_repos
+  enable_insights
+  enterprise_features
+  if [ "$backport" = 1 ]; then "$pm" -y update --security; fi
+  exit 0 ;;
  suse-manager)
   [ "$insights" = 0 ] || die "Configure Insights centrally for SUSE Manager clients after validating entitlement and connectivity"
   [[ "$manager" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]] || die "Invalid manager hostname"
@@ -91,7 +140,8 @@ case "$provider" in
   bash "$tmp/bootstrap.sh"
   [ "$backport" = 0 ] || echo "Schedule vendor errata through SUSE Manager"
   exit 0 ;;
- satellite) ;;
+ satellite)
+  [ ! -e /etc/salt/minion_id ] && [ ! -d /etc/venv-salt-minion ] && [ ! -e /etc/sysconfig/rhn/systemid ] || die "Existing management identity; migration must be manual" ;;
  *) die "Unknown provider" ;;
 esac
 [[ "$satellite" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]] || die "Invalid Satellite hostname"
@@ -104,6 +154,12 @@ printf 'RHEL %s; Satellite %s; legacy=%s; security updates=%s\n' "$major" "$sate
 if subscription-manager identity >/dev/null 2>&1; then
  current=$(subscription-manager config --list | sed -n 's/^[[:space:]]*hostname[[:space:]]*=[[:space:]]*//p' | head -n 1)
  [ "$current" = "$satellite" ] || die "Already registered to another server; migration must be manual"
+elif [ -n "$registration_script" ]; then
+ [[ "$registration_sha256" =~ ^[a-fA-F0-9]{64}$ ]] || die "Pinned registration script SHA256 required"
+ [ -r "$registration_script" ] || die "Registration script missing"
+ printf '%s  %s\n' "$registration_sha256" "$registration_script" | sha256sum -c -
+ bash -n "$registration_script"
+ bash "$registration_script"
 else
  tmp=$(mktemp -d)
  trap 'rm -rf "$tmp"' EXIT
@@ -113,8 +169,9 @@ else
 fi
 subscription-manager identity
 subscription-manager repos --list-enabled
-"$pm" repolist
+validate_repos
 enable_insights
+enterprise_features
 if [ "$backport" = 1 ]; then
  "$pm" -y update --security
 fi
