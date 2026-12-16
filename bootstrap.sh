@@ -34,8 +34,14 @@ done
 [ -n "$config" ] && [ -f "$config" ] || die "Config required"
 [ "$(id -u)" = 0 ] || die "Run as root"
 provider=satellite
-manager= bootstrap_sha256= bootstrap_path= managed_minion_id=
-satellite= org= activation_key= ca_file=
+manager=''
+bootstrap_sha256=''
+bootstrap_path=''
+managed_minion_id=''
+satellite=''
+org=''
+activation_key=''
+ca_file=''
 while IFS='=' read -r key value || [ -n "$key" ]; do
  case "$key" in
  expected_repos) expected_repos=$value ;;
