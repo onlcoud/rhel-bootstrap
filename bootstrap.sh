@@ -6,6 +6,7 @@ unset CDPATH
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 die() { printf '%s\n' "$*" >&2; exit 1; }
+insights=0
 legacy=0
 backport=0
 dry=0
@@ -13,10 +14,11 @@ config=
 while [ "$#" -gt 0 ]; do
  case "$1" in
  --config) [ "$#" -ge 2 ] || die "Missing config"; config=$2; shift ;;
+ --insights) insights=1 ;;
  --legacy) legacy=1 ;;
  --backport) backport=1 ;;
  --dry-run) dry=1 ;;
- --help) echo "bash bootstrap.sh --config FILE [--legacy] [--backport] [--dry-run]"; exit 0 ;;
+ --help) echo "bash bootstrap.sh --config FILE [--legacy] [--backport] [--insights] [--dry-run]"; exit 0 ;;
  *) die "Unknown option: $1" ;;
  esac
  shift
@@ -49,8 +51,18 @@ case "$major" in
  6|7) [ "$legacy" = 1 ] || die "Legacy mode required"; pm=yum ;;
  *) die "Unsupported RHEL major" ;;
 esac
+enable_insights() {
+ [ "$insights" = 1 ] || return 0
+ [ "$major" -ge 7 ] || die "Insights unavailable for RHEL 6"
+ if ! command -v insights-client >/dev/null; then
+  "$pm" -y install insights-client
+ fi
+ insights-client --register
+ insights-client --status
+}
 case "$provider" in
  suse-manager)
+  [ "$insights" = 0 ] || die "Configure Insights centrally for SUSE Manager clients after validating entitlement and connectivity"
   [[ "$manager" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]] || die "Invalid manager hostname"
   [ -r "$ca_file" ] || die "Trusted CA required"
   command -v curl >/dev/null || die "Missing curl"
@@ -100,6 +112,9 @@ else
  subscription-manager register --org="$org" --activationkey="$activation_key"
 fi
 subscription-manager identity
+subscription-manager repos --list-enabled
+"$pm" repolist
+enable_insights
 if [ "$backport" = 1 ]; then
  "$pm" -y update --security
 fi
