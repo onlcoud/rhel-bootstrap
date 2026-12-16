@@ -1,0 +1,5 @@
+# Obtain CA from a trusted administrator, not an unverified download.
+satellite=satellite.example.org
+org=Example
+activation_key=replace-me
+ca_file=/root/satellite-ca.pem
