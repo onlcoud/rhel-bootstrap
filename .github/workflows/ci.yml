@@ -1,0 +1,13 @@
+name: Bootstrap checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n bootstrap.sh
+      - run: shellcheck bootstrap.sh
+      - run: bash bootstrap.sh --help
+      - run: '! bash bootstrap.sh --unknown'
