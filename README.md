@@ -4,29 +4,39 @@ Register and manage RHEL 8–10 with Red Hat CDN, Satellite or SUSE Manager. RHE
 
 ## Workflow
 
-```mermaid
-flowchart TD
-    A[Single host] --> C[Bootstrap]
-    B[Host inventory via SSH] --> C
-    C --> D[Detect RHEL version and CPU architecture]
-    D --> E[Validate FQDN, DNS and hosts file]
-    E --> F{Provider preflight passed?}
-    F -->|No| X[Stop and report failure]
-    F -->|Yes| G{Dry run?}
-    G -->|Yes| Y[Report preflight result]
-    G -->|No| H{Subscription provider}
-    H --> I[Red Hat CDN]
-    H --> J[Satellite or Capsule]
-    H --> K[SUSE Manager]
-    I --> L[Register or verify RHSM identity]
-    J --> L
-    K --> M[Bootstrap or validate Salt identity]
-    L --> N[Check repositories]
-    N --> O[Optional Insights and enterprise packages]
-    O --> P[Optional vendor security updates]
-    M --> Q[Central patch management]
-    P --> R[Exit status and fleet logs]
-    Q --> R
+```text
+Single host / SSH inventory
+            |
+            v
+Detect RHEL version and CPU architecture
+            |
+Validate FQDN, DNS and /etc/hosts
+            |
+Provider preflight ---- Failed --> Stop
+            |
+         Passed
+            |
+Dry run? ---- Yes --> Report and exit
+            |
+            No
+            |
+   +--------+---------+
+   |        |         |
+  CDN   Satellite   SUSE Manager
+   |        |         |
+   +---+----+      Salt identity
+       |              |
+ RHSM registration    |
+       |              |
+ Repository checks    |
+       |              |
+ Optional Insights    |
+ and security updates |
+       |              |
+       |       Central patching
+       +------+-------+
+              |
+       Execution results
 ```
 
 ## Usage
