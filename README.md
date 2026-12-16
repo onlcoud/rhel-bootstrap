@@ -7,3 +7,9 @@ Copy satellite.conf.example to a root-only configuration file, supply a trusted 
 `--legacy` permits older clients; it does not restore vendor support. `--backport` applies available vendor security updates from configured repositories, not custom source patches. Review Content Views, errata, maintenance windows and backups before enabling it. No TLS bypass is provided. Never commit real activation keys or internal configuration. RHEL 6 is experimental and may require an older compatible Satellite.
 
 Production acceptance requires VM tests for each major version, live Satellite registration, repository validation, and security review. Dry-run checks connectivity but does not validate activation keys.
+
+## Additional providers and subscription features
+
+Use `suse-manager.conf.example` for SUSE Manager registration with a trusted CA and pinned manager-generated bootstrap script. Existing classic Salt clients can use the managed_minion_id setting; Salt Bundle validation remains pending. Patch these clients centrally.
+
+Satellite clients can opt in to `--insights` to install and register insights-client where available. Confirm entitlement, supported client version, Satellite Insights connectivity and data-sharing approval first. SUSE Manager clients must configure Insights centrally; the script refuses this flag for that provider. Enabled repositories are listed after Satellite registration, but expected repository policy is not yet enforced. Simple Content Access does not require subscription attachment. Remote execution, compliance, live patching and ELS validation remain pending.
