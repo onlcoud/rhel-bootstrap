@@ -1,0 +1,6 @@
+provider=cdn
+org=replace-me
+activation_key=replace-me
+# Set repository IDs appropriate to your architecture and entitlement.
+# expected_repos=rhel-9-for-x86_64-baseos-rpms rhel-9-for-x86_64-appstream-rpms
+# proxy=http://proxy.example.org:3128
