@@ -92,6 +92,16 @@ case "$major" in
  6|7) [ "$legacy" = 1 ] || die "Legacy mode required"; pm=yum ;;
  *) die "Unsupported RHEL major" ;;
 esac
+arch=$(uname -m)
+case "$arch" in
+ x86_64|aarch64|ppc64le|s390x) ;;
+ i386|i486|i586|i686) [ "$major" = 6 ] && [ "$legacy" = 1 ] || die "32-bit architecture requires legacy RHEL 6"; arch=i386 ;;
+ *) die "Unsupported architecture: $arch" ;;
+esac
+printf 'RHEL %s architecture %s\n' "$major" "$arch"
+# Expand only explicit placeholders, never evaluate configuration as shell code.
+expected_repos=${expected_repos//\{arch\}/$arch}
+expected_repos=${expected_repos//\{major\}/$major}
 enable_insights() {
  [ "$insights" = 1 ] || return 0
  [ "$major" -ge 7 ] || die "Insights unavailable for RHEL 6"
