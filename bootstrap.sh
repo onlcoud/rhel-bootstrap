@@ -70,7 +70,7 @@ done
 getent hosts localhost >/dev/null || die "localhost resolution failed"
 if [ "$cdn" = 1 ]; then provider=cdn; fi
 if command -v dig >/dev/null; then
- dns_ips=$(dig +time=3 +tries=1 +short "$fqdn" A; dig +time=3 +tries=1 +short "$fqdn" AAAA")
+ dns_ips=$(dig +time=3 +tries=1 +short "$fqdn" A; dig +time=3 +tries=1 +short "$fqdn" AAAA)
  dns_ips=$(printf '%s\n' "$dns_ips" | awk '/^[0-9.]+$/ || /^[0-9a-fA-F:]+$/')
  if [ "$provider" != cdn ]; then
   [ -n "$dns_ips" ] || die "No DNS A/AAAA record for FQDN"
