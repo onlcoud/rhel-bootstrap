@@ -1,0 +1,8 @@
+# Use a manager-generated bootstrap script with the correct activation key and channels.
+provider=suse-manager
+manager=manager.example.org
+ca_file=/root/manager-ca.pem
+bootstrap_path=/pub/bootstrap/bootstrap-rhel.sh
+bootstrap_sha256=replace-with-trusted-sha256
+# For existing classic Salt clients only, set managed_minion_id instead of bootstrapping.
+# managed_minion_id=host.example.org
