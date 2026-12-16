@@ -115,7 +115,9 @@ enable_insights() {
  if ! command -v insights-client >/dev/null; then
   "$pm" -y install insights-client
  fi
- insights-client --register
+ if ! insights-client --status >/dev/null 2>&1; then
+  insights-client --register
+ fi
  insights-client --status
 }
 [ -z "$proxy" ] || { export https_proxy="$proxy"; export HTTPS_PROXY="$proxy"; }
@@ -137,7 +139,7 @@ enterprise_features() {
 }
 case "$provider" in
  cdn)
-  [ -n "$org" ] && [ -n "$activation_key" ] || die "CDN organization and activation key required"
+  [ -n "$org" ] || die "CDN organization required"
   command -v subscription-manager >/dev/null || die "Missing subscription-manager"
   getent hosts subscription.rhsm.redhat.com >/dev/null || die "RHSM DNS failed"
   getent hosts cdn.redhat.com >/dev/null || die "CDN DNS failed"
@@ -146,6 +148,7 @@ case "$provider" in
   current=$(subscription-manager config --list | sed -n 's/^[[:space:]]*hostname[[:space:]]*=[[:space:]]*//p' | head -n 1)
   [ "$current" = subscription.rhsm.redhat.com ] || die "RHSM endpoint is not Red Hat; migration must be manual"
   if ! subscription-manager identity >/dev/null 2>&1; then
+   [ -n "$activation_key" ] || die "Activation key required for new registration"
    subscription-manager register --name="$fqdn" --org="$org" --activationkey="$activation_key"
   fi
   subscription-manager refresh
@@ -192,7 +195,7 @@ case "$provider" in
  *) die "Unknown provider" ;;
 esac
 [[ "$satellite" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]] || die "Invalid Satellite hostname"
-[ -n "$org" ] && [ -n "$activation_key" ] && [ -r "$ca_file" ] || die "Missing organization, activation key or trusted CA"
+[ -n "$org" ] && [ -r "$ca_file" ] || die "Missing organization or trusted CA"
 for cmd in curl rpm subscription-manager "$pm"; do command -v "$cmd" >/dev/null || die "Missing dependency: $cmd"; done
 getent hosts "$satellite" >/dev/null || die "DNS failed"
 curl --fail --silent --show-error --connect-timeout 15 --max-time 60 --cacert "$ca_file" "https://$satellite/pub/katello-ca-consumer-latest.noarch.rpm" -o /dev/null
@@ -208,6 +211,7 @@ elif [ -n "$registration_script" ]; then
  bash -n "$registration_script"
  bash "$registration_script"
 else
+ [ -n "$activation_key" ] || die "Activation key required for new registration"
  tmp=$(mktemp -d)
  trap 'rm -rf "$tmp"' EXIT
  curl --fail --silent --show-error --connect-timeout 15 --max-time 120 --cacert "$ca_file" "https://$satellite/pub/katello-ca-consumer-latest.noarch.rpm" -o "$tmp/consumer.rpm"
@@ -215,6 +219,7 @@ else
  subscription-manager register --name="$fqdn" --org="$org" --activationkey="$activation_key"
 fi
 subscription-manager identity
+subscription-manager refresh
 subscription-manager repos --list-enabled
 validate_repos
 enable_insights
