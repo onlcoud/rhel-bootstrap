@@ -128,7 +128,6 @@ enterprise_features() {
  fi
  echo "Compliance policy, remote execution and live patching require administrator configuration"
 }
-if [ "$cdn" = 1 ]; then provider=cdn; fi
 case "$provider" in
  cdn)
   [ -n "$org" ] && [ -n "$activation_key" ] || die "CDN organization and activation key required"
