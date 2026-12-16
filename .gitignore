@@ -1,3 +1,7 @@
 satellite.conf
 *.pem
 *.key
+
+cdn.conf
+suse-manager.conf
+*.local.conf
